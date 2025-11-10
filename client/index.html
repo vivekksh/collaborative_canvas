@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Top toolbar (tools remain global and affect the active canvas) -->
   <div id="topbar">
     <div id="tools">
       <label>Tool:
@@ -17,7 +16,6 @@
           <option value="shape-rect">Rectangle</option>
           <option value="shape-ellipse">Ellipse</option>
           <option value="shape-line">Line</option>
-          <!-- future: <option value="text">Text</option> -->
         </select>
       </label>
 
@@ -36,22 +34,24 @@
     </div>
   </div>
 
-  <!-- Tabs bar + New Canvas button -->
   <div id="tabsBar" class="tabs-bar">
     <div id="tabs" class="tabs"></div>
     <button id="newCanvasBtn" class="tab-new">+ New Canvas</button>
   </div>
 
-  <!-- Area where canvas instances will be created dynamically -->
   <div id="multiCanvasArea"></div>
 
-  <!-- Users panel (stays fixed on the right) -->
   <div id="usersPanel">
     <h3>Users</h3>
     <ul id="usersList"></ul>
   </div>
 
-  <!-- scripts (must be in this order) -->
+  <!-- 👇 Add this small snippet -->
+  <script>
+    // This is your backend host (Render)
+    window.__BACKEND__ = 'collaborative-canvas-vj47.onrender.com';
+  </script>
+
   <script src="websocket.js"></script>
   <script src="canvas.js"></script>
   <script src="main.js"></script>
