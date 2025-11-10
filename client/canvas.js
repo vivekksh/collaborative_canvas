@@ -58,25 +58,45 @@
     ctx.globalCompositeOperation = 'source-over';
   };
 
+  // 🆕 draw geometric shapes
+  CanvasManager.prototype._drawShape = function (ctx, start, end, style) {
+    ctx.lineWidth = style.width;
+    ctx.strokeStyle = style.color;
+    ctx.fillStyle = style.color;
+    ctx.globalCompositeOperation = 'source-over';
+
+    const w = end.x - start.x;
+    const h = end.y - start.y;
+
+    ctx.beginPath();
+    if (style.tool === 'rectangle') {
+      ctx.rect(start.x, start.y, w, h);
+    } else if (style.tool === 'circle') {
+      const radius = Math.sqrt(w * w + h * h);
+      ctx.arc(start.x, start.y, radius, 0, Math.PI * 2);
+    } else if (style.tool === 'line') {
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+    }
+    ctx.stroke();
+    ctx.closePath();
+  };
+
   // render full stroke (final)
   CanvasManager.prototype.renderStroke = function (stroke) {
     if (!stroke || !stroke.points || stroke.points.length === 0) return;
     this._drawSegment(this.ctx, stroke.points, { color: stroke.color, width: stroke.width, tool: stroke.tool });
     this.strokesRendered.add(stroke.id);
-    // remove from remoteStrokes if present
     this.remoteStrokes.delete(stroke.id);
   };
 
-  // incremental: draw live points onto overlay canvas (we draw directly to main for simplicity, but keep remoteStrokes to re-render on reconnect)
   CanvasManager.prototype.renderPoint = function (strokeId, point) {
     let stroke = this.remoteStrokes.get(strokeId);
     if (!stroke) {
-      // create placeholder style; server should have sent stroke_started earlier
       stroke = { id: strokeId, points: [], color: this.color, width: this.width, tool: 'brush' };
       this.remoteStrokes.set(strokeId, stroke);
     }
     stroke.points.push([point.x, point.y]);
-    // draw only the last segment
     const pts = stroke.points;
     const ctx = this.ctx;
     if (pts.length >= 2) {
@@ -99,7 +119,6 @@
     }
   };
 
-  // clear & re-render all strokes (used when undo/redo modifies full list)
   CanvasManager.prototype.fullRepaint = function (strokes) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width / this.pixelRatio, this.canvas.height / this.pixelRatio);
@@ -124,28 +143,33 @@
       const p = toLocal(ev);
       this.current.drawing = true;
       this.current.startPoint = p;
-      // request server to start stroke
       this.ws.send('stroke_start', { color: this.color, width: this.width, tool: this.tool });
-      // server will send stroke_started with id; but to keep responsive we generate a temporary id too
-      // We'll rely on server-provided id for networked events.
     };
 
     const pointerMove = (ev) => {
       const p = toLocal(ev);
-      // send cursor
       this.ws.send('cursor', { x: p.x, y: p.y });
+
+      // 🆕 Shape preview support
+      if (this.tool === 'rectangle' || this.tool === 'circle' || this.tool === 'line') {
+        if (!this.current.drawing) return;
+        const ctx = this.ctx;
+        const start = this.current.startPoint;
+        const end = p;
+
+        // Redraw (simple approach — re-render existing strokes)
+        this.ws.send('request_state', {}); // Repaint strokes from server for now
+        this._drawShape(ctx, start, end, { color: this.color, width: this.width, tool: this.tool });
+        return;
+      }
+
       if (!this.current.drawing) return;
-      // send point to server (client doesn't know stroke id until server sent stroke_started)
-      // to avoid waiting, we track lastStrokeId assigned from server to this client
+
       if (!this.current.strokeId) {
-        // nothing yet; we cannot send points yet. HOWEVER server will have started stroke and broadcast stroke_started immediately,
-        // which should set current.strokeId in 'stroke_started' handler below. To avoid losing the first few points, we buffer them.
         this.current.buffer = this.current.buffer || [];
         this.current.buffer.push(p);
       } else {
-        // send live point
         this.ws.send('stroke_point', { strokeId: this.current.strokeId, x: p.x, y: p.y });
-        // also render locally for instant feedback
         this.renderPoint(this.current.strokeId, { x: p.x, y: p.y });
       }
     };
@@ -153,12 +177,25 @@
     const pointerUp = (ev) => {
       if (!this.current.drawing) return;
       this.current.drawing = false;
+      const end = toLocal(ev);
+
+      // 🆕 Finalize shapes
+      if (this.tool === 'rectangle' || this.tool === 'circle' || this.tool === 'line') {
+        this.ws.send('shape', {
+          tool: this.tool,
+          color: this.color,
+          width: this.width,
+          start: this.current.startPoint,
+          end
+        });
+        this._drawShape(this.ctx, this.current.startPoint, end, { color: this.color, width: this.width, tool: this.tool });
+        this.current.strokeId = null;
+        return;
+      }
+
       if (this.current.strokeId) {
         this.ws.send('stroke_end', { strokeId: this.current.strokeId });
-      } else {
-        // we might have buffered points; they'll be sent once strokeId assigned by server.
       }
-      // reset
       this.current.strokeId = null;
       this.current.buffer = [];
     };
@@ -167,12 +204,9 @@
     canvas.addEventListener('pointermove', pointerMove);
     window.addEventListener('pointerup', pointerUp);
 
-    // handle server telling us stroke_started
     this.ws.on('stroke_started', (payload) => {
-      // if this stroke belongs to me, capture id locally so subsequent points are sent with correct id
       if (payload.userId === userId) {
         this.current.strokeId = payload.strokeId;
-        // send any buffered points
         if (this.current.buffer && this.current.buffer.length) {
           for (const p of this.current.buffer) {
             this.ws.send('stroke_point', { strokeId: this.current.strokeId, x: p.x, y: p.y });
@@ -181,34 +215,33 @@
           this.current.buffer = [];
         }
       }
-      // create remote placeholder stroke
       this.remoteStrokes.set(payload.strokeId, { id: payload.strokeId, points: [], color: payload.color, width: payload.width, tool: payload.tool });
     });
 
-    // handle stroke_point messages
     this.ws.on('stroke_point', (payload) => {
       this.renderPoint(payload.strokeId, { x: payload.x, y: payload.y });
     });
 
     this.ws.on('stroke_end', (payload) => {
-      // when stroke finishes, move to final rendering if not already
       const s = this.remoteStrokes.get(payload.strokeId);
-      if (s) {
-        this.renderStroke(s);
-      }
+      if (s) this.renderStroke(s);
     });
 
-    // full-state init
+    // 🆕 handle incoming shapes
+    this.ws.on('shape', (payload) => {
+      this._drawShape(this.ctx, payload.start, payload.end, {
+        color: payload.color,
+        width: payload.width,
+        tool: payload.tool
+      });
+    });
+
     this.ws.on('init_state', (payload) => {
       this.fullRepaint(payload.strokes || []);
-      // also update users list handled elsewhere
     });
 
-    // undo/redo events
     this.ws.on('undo', (payload) => {
-      // payload: { strokeId } -> remove stroke with id and full repaint from server's main state
-      this.ws.send('request_state', {}); // ask server for authoritative state, or server could include list
-      // The 'init_state' will come back — simple approach
+      this.ws.send('request_state', {});
     });
 
     this.ws.on('redo', (payload) => {
@@ -216,7 +249,6 @@
     });
   };
 
-  // cursor UI
   CanvasManager.prototype.updateCursor = function (userId, x, y, color) {
     let el = document.querySelector(`.cursor[data-user="${userId}"]`);
     if (!el) {

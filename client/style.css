@@ -1,9 +1,10 @@
 :root {
   --bg: #f7f7f7;
-  --panel: #fff;
+  --panel: #ffffff;
   --accent: #333;
   --primary: #3b82f6;
   --shadow: rgba(0, 0, 0, 0.08);
+  --active: #2563eb;
 }
 
 /* Global Styles */
@@ -43,6 +44,39 @@ body {
 #tools input[type="color"],
 #tools input[type="range"] {
   cursor: pointer;
+}
+
+/* Shape Tools Section */
+.shape-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  padding: 8px 14px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.shape-btn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.2s ease;
+}
+
+.shape-btn:hover {
+  background: #eef3ff;
+  transform: translateY(-1px);
+}
+
+.shape-btn.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
 }
 
 /* Tabs bar */
@@ -114,12 +148,13 @@ body {
 .canvas-instance {
   display: none;
   position: relative;
-  width: calc(95vw - 240px); /* ensures users panel doesn't overlap */
-  height: 75vh;
-  margin: 20px auto;
+  width: 105vw ; /* ensures users panel doesn't overlap */
+  height: 117vh ;
+  margin: 10px auto;
   padding: 10px;
   border-radius: 12px;
   background: var(--panel);
+  /* background: red; */
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
@@ -130,11 +165,25 @@ body {
 .canvas-instance canvas {
   width: 100%;
   height: 100%;
-  background: white;
+  background: #fff;
   border: 1px solid #ddd;
   border-radius: 10px;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.04);
   cursor: crosshair;
+  transition: box-shadow 0.2s ease;
+}
+
+.canvas-instance canvas:active {
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+/* Shape Preview Overlay */
+.shape-preview {
+  position: absolute;
+  border: 2px dashed var(--primary);
+  background: rgba(59, 130, 246, 0.1);
+  pointer-events: none;
+  border-radius: 4px;
 }
 
 /* Cursors Layer */
@@ -187,7 +236,7 @@ body {
   color: var(--accent);
   border-bottom: 1px solid rgba(0, 0, 0, 0.05);
   padding-bottom: 4px;
-  padding-top:2px;
+  padding-top: 2px;
 }
 
 #usersList {
@@ -221,5 +270,10 @@ body {
   .canvas-instance {
     width: 95vw;
     height: 70vh;
+  }
+
+  .shape-tools {
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }
